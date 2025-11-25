@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title >
+        订单查询系统
+    </title>
+</head>
+<body>
+    <div>
+        <img src="{{ url_for('static', filename='image/one.png') }}" alt="干嘛" width="100px" height="100px" style="
+            display: block;
+            margin: 0 auto"
+        >
+        <h1 style="text-align: center;margin: 20px">Kingbase 订单查询系统</h1>
+        <p>请输入客户身份证号查询：</p>
+
+        <form action="/search" method="post">
+            身份证号：<input type="text" name="id_card" placeholder="例如：110101199001011234" required>
+            <button type="submit">查询</button>
+        </form>
+
+        {% if error %}
+            <p style="color: red;">{{ error }}</p>
+        {% endif %}
+    </div>
+</body>
+</html>

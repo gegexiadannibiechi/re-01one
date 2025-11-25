@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>查询结果</title>
+</head>
+<body>
+    <div>
+        <h1>订单查询结果</h1>
+        <p>查询身份证号：{{ id_card }}</p>
+
+        {% if orders %}
+            <p>共找到 {{ orders|length }} 个订单：</p>
+            <table border="1">
+                <tr>
+                    <th>订单ID</th>
+                    <th>客户姓名</th>
+                    <th>酒店ID</th>
+                    <th>房间ID</th>
+                    <th>总金额</th>
+                    <th>创建时间</th>
+                </tr>
+                {% for order in orders %}
+                <tr>
+                    <td>{{ order.order_id }}</td>
+                    <td>{{ order.pname }}</td>
+                    <td>{{ order.hotel_id }}</td>
+                    <td>{{ order.house_id }}</td>
+                    <td>{{ order.must_money }}</td>
+                    <td>{{ order.order_time }}</td>
+                </tr>
+                {% endfor %}
+            </table>
+        {% else %}
+            <p>未查询到该身份证号的订单</p>
+        {% endif %}
+
+        <a href="/">返回查询页</a>
+    </div>
+</body>
+</html>
