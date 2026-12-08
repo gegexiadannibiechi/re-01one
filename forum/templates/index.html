@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div>
+    <h1>PyForum 社区</h1>
+    <p class="lede">一个用纯 Python 标准库实现的论坛：路由、会话、模板、SQLite，全部手写。</p>
+  </div>
+  <ul class="stats">
+    <li><strong>{{ stats["topics"] }}</strong><span>主题</span></li>
+    <li><strong>{{ stats["replies"] }}</strong><span>回复</span></li>
+    <li><strong>{{ stats["users"] }}</strong><span>成员</span></li>
+  </ul>
+</section>
+
+<div class="layout">
+  <section class="main-column">
+    <h2 class="section-title">版块</h2>
+    <div class="board-grid">
+      {% for board in boards %}
+      <a class="board-card" href="{{ url_for('board', board_slug=board.slug) }}">
+        <h3>{{ board.name }}</h3>
+        <p>{{ board.description }}</p>
+        <p class="meta">{{ board.topic_count }} 个主题 · {{ board.reply_count }} 条回复</p>
+      </a>
+      {% empty %}
+      <p class="empty">还没有版块。</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <aside class="side-column">
+    <h2 class="section-title">最新动态</h2>
+    <ul class="topic-list">
+      {% for topic in latest %}
+      <li>
+        <a class="topic-title" href="{{ url_for('topic', topic_id=topic.id) }}">
+          {% if topic.pinned %}<span class="badge">置顶</span>{% endif %}{{ topic.title }}
+        </a>
+        <p class="meta">{{ topic.username }} · {{ topic.updated_at|ago }} · {{ topic.board_name }}</p>
+      </li>
+      {% empty %}
+      <li class="empty">还没有任何主题，来发第一帖吧。</li>
+      {% endfor %}
+    </ul>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ page_title|default("PyForum") }}{% endblock %} · PyForum</title>
+  <link rel="stylesheet" href="{{ static_url }}/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">Py<span>Forum</span></a>
+    <form class="search" action="{{ url_for('search') }}" method="get" role="search">
+      <input type="search" name="q" value="{{ query|default('') }}" placeholder="搜索主题…" aria-label="搜索主题">
+      <button type="submit">搜索</button>
+    </form>
+    <nav class="nav">
+      {% if current_user %}
+        <span class="who">{% if current_user.is_admin %}<span class="badge badge-admin">管理员</span>{% endif %}{{ current_user.username }}</span>
+        <form method="post" action="{{ url_for('logout') }}" class="inline-form">
+          {{ csrf_input }}
+          <button type="submit" class="link-button">退出</button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('login_form') }}">登录</a>
+        <a class="button small" href="{{ url_for('register_form') }}">注册</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+
+{% if flashes %}
+<div class="wrap flashes">
+  {% for category, message in flashes %}
+  <div class="flash flash-{{ category }}">{{ message }}</div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<main class="wrap">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>PyForum · 一个只用 Python 标准库写成的论坛 · <a href="/">返回首页</a></p>
+  </div>
+</footer>
+</body>
+</html>

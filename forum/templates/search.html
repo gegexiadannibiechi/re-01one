@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="page-title">搜索</h1>
+
+<form class="search wide" action="{{ url_for('search') }}" method="get" role="search">
+  <input type="search" name="q" value="{{ query }}" placeholder="输入关键词，搜索标题和正文…" aria-label="搜索关键词">
+  <button type="submit">搜索</button>
+</form>
+
+{% if query %}
+<p class="meta">关键词「{{ query }}」共找到 {{ results|length }} 个主题。</p>
+
+{% if results %}
+<ul class="results">
+  {% for topic in results %}
+  <li class="panel result">
+    <a class="topic-title" href="{{ url_for('topic', topic_id=topic.id) }}">
+      {% if topic.pinned %}<span class="badge">置顶</span>{% endif %}{{ topic.title }}
+    </a>
+    <p class="excerpt">{{ topic.body|excerpt(160) }}</p>
+    <p class="meta">{{ topic.username }} · {{ topic.board_name }} · {{ topic.updated_at|ago }}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">没有找到匹配的主题，换个关键词试试。</p>
+{% endif %}
+{% endif %}
+{% endblock %}

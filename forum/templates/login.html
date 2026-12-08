@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="auth">
+  <h1 class="page-title">登录</h1>
+  <p class="lede">欢迎回到 PyForum。</p>
+
+  {% if error %}
+  <ul class="errors">
+    <li>{{ error }}</li>
+  </ul>
+  {% endif %}
+
+  <form class="panel form" method="post" action="{{ url_for('login') }}">
+    {{ csrf_input }}
+    <input type="hidden" name="next" value="{{ next_url }}">
+
+    <label for="username">用户名</label>
+    <input id="username" type="text" name="username" value="{{ username }}" autocomplete="username" required>
+
+    <label for="password">密码</label>
+    <input id="password" type="password" name="password" autocomplete="current-password" required>
+
+    <div class="form-actions">
+      <button class="button" type="submit">登录</button>
+    </div>
+  </form>
+
+  <p class="meta">还没有账号？<a href="{{ url_for('register_form') }}">注册一个</a></p>
+  <p class="meta muted">演示账号：admin / admin123 · demo / demo1234</p>
+</div>
+{% endblock %}

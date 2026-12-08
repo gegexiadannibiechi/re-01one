@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<nav class="crumbs">
+  <a href="/">首页</a> /
+  <a href="{{ url_for('board', board_slug=topic.board_slug) }}">{{ topic.board_name }}</a> /
+  <span>{{ topic.title|truncate(24) }}</span>
+</nav>
+
+<article class="panel post">
+  <header class="post-head">
+    <h1>{{ topic.title }}{% if topic.pinned %} <span class="badge">置顶</span>{% endif %}{% if topic.locked %} <span class="badge badge-muted">已锁定</span>{% endif %}</h1>
+    <p class="meta">{{ topic.username }} · {{ topic.created_at|date }} · 浏览 {{ topic.views }}</p>
+  </header>
+  <div class="post-body">{{ topic.body }}</div>
+</article>
+
+{% if current_user and current_user.is_admin %}
+<div class="admin-bar">
+  <span class="meta">管理操作</span>
+  <form method="post" action="{{ url_for('pin_topic', topic_id=topic.id) }}" class="inline-form">
+    {{ csrf_input }}
+    <button class="link-button" type="submit">{% if topic.pinned %}取消置顶{% else %}置顶{% endif %}</button>
+  </form>
+  <form method="post" action="{{ url_for('lock_topic', topic_id=topic.id) }}" class="inline-form">
+    {{ csrf_input }}
+    <button class="link-button" type="submit">{% if topic.locked %}解除锁定{% else %}锁定主题{% endif %}</button>
+  </form>
+  <form method="post" action="{{ url_for('delete_topic', topic_id=topic.id) }}" class="inline-form" onsubmit="return confirm('确定删除这个主题及其全部回复吗？')">
+    {{ csrf_input }}
+    <button class="link-button danger" type="submit">删除主题</button>
+  </form>
+</div>
+{% endif %}
+
+<section class="replies">
+  <h2 class="section-title">回复 <span class="count">{{ replies|length }}</span></h2>
+  {% for reply in replies %}
+  <article class="panel reply">
+    <header class="reply-head">
+      <span class="author">{{ reply.username }}{% if reply.is_admin %} <span class="badge badge-admin">管理员</span>{% endif %}</span>
+      <span class="meta">{{ reply.created_at|date }}</span>
+    </header>
+    <div class="post-body">{{ reply.body }}</div>
+  </article>
+  {% empty %}
+  <p class="empty">还没有人回复，来抢沙发吧。</p>
+  {% endfor %}
+</section>
+
+{% if topic.locked %}
+<p class="notice">该主题已被锁定，暂时无法回复。</p>
+{% elif current_user %}
+<form class="panel form" method="post" action="{{ url_for('create_reply', topic_id=topic.id) }}">
+  {{ csrf_input }}
+  <label for="reply-body">写下你的回复</label>
+  <textarea id="reply-body" name="body" rows="5" maxlength="2000" required></textarea>
+  <div class="form-actions">
+    <button class="button" type="submit">发布回复</button>
+  </div>
+</form>
+{% else %}
+<p class="notice"><a href="{{ url_for('login_form') }}?next=/t/{{ topic.id }}">登录</a> 后即可回复这个主题。</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# SQLite databases created at runtime (forum.db lives next to run.py)
+forum.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Tooling / OS noise
+.pytest_cache/
+.mypy_cache/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
