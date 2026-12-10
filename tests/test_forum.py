@@ -43,10 +43,13 @@ class ForumTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 302, response.text[:400])
         return response
 
-    def make_board(self, slug="general", name="综合讨论", description="随便聊聊。"):
+    def make_board(self, slug="extra", name="额外版块", description="测试用版块。"):
+        position = self.app.db.scalar(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM boards", default=1
+        )
         return self.app.db.insert(
             "INSERT INTO boards (slug, name, description, position) VALUES (?, ?, ?, ?)",
-            (slug, name, description, 1),
+            (slug, name, description, position),
         )
 
     def make_topic(self, board_id, title, body="正文", user="demo", pinned=0, locked=0):
@@ -61,20 +64,35 @@ class ForumTestCase(unittest.TestCase):
         )
 
     # -- boards ----------------------------------------------------------
-    def test_fresh_database_starts_without_boards(self):
-        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 0)
+    def test_fresh_database_starts_with_demo_boards(self):
+        rows = self.app.db.query(
+            "SELECT slug, name, description, position FROM boards ORDER BY position"
+        )
+        self.assertEqual(
+            [(row.slug, row.name, row.description, row.position) for row in rows],
+            [
+                ("general", "咒术回战战力讨论", "68虎借过所有", 1),
+                ("tech", "1000元以内配的电脑可以打瓦吗", "随便聊聊", 2),
+                ("site", "理性讨论花生和瓜子哪个更权威", "花生借过瓜子", 3),
+            ],
+        )
         self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM topics"), 0)
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM replies"), 0)
+
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("还没有任何版块", response.text)
-        self.assertIn("登录后创建版块", response.text)
+        self.assertIn("咒术回战战力讨论", response.text)
+        self.assertIn("1000元以内配的电脑可以打瓦吗", response.text)
+        self.assertIn("理性讨论花生和瓜子哪个更权威", response.text)
+        self.assertNotIn("还没有任何版块", response.text)
 
-    def test_seed_creates_only_demo_accounts(self):
+    def test_seed_creates_demo_accounts_and_boards(self):
         usernames = [
             row.username
             for row in self.app.db.query("SELECT username FROM users ORDER BY id")
         ]
         self.assertEqual(usernames, ["admin", "demo"])
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 3)
 
     def test_new_board_form_requires_login(self):
         response = self.client.get("/b/new")
@@ -100,7 +118,7 @@ class ForumTestCase(unittest.TestCase):
         board = self.app.db.query_one("SELECT * FROM boards WHERE slug = 'python'")
         self.assertEqual(board.name, "Python 学习")
         self.assertEqual(board.description, "一起写 Python。")
-        self.assertEqual(board.position, 1)
+        self.assertEqual(board.position, 4)
 
         page = self.client.get("/b/python")
         self.assertEqual(page.status_code, 200)
@@ -128,7 +146,7 @@ class ForumTestCase(unittest.TestCase):
         )
         self.assertEqual(second.status_code, 302)
         self.assertEqual(second.header("Location"), "/b/board-2")
-        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 2)
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 5)
 
     def test_create_board_validates_input(self):
         self.login()
@@ -147,19 +165,18 @@ class ForumTestCase(unittest.TestCase):
         self.assertIn("版块地址只能使用小写字母", response.text)
         self.assertIn("版块简介不能超过 120 个字符", response.text)
         self.assertIn('value="bad slug!"', response.text)
-        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 0)
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 3)
 
     def test_create_board_rejects_duplicate_slug(self):
         self.login()
-        self.make_board(slug="general")
         token = self.csrf("/b/new")
         response = self.client.post(
             "/b/new",
-            data={"_csrf": token, "name": "综合", "slug": "general", "description": ""},
+            data={"_csrf": token, "name": "综合讨论", "slug": "general", "description": ""},
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("已经被使用", response.text)
-        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 1)
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 3)
 
     # -- public pages ----------------------------------------------------
     def test_index_lists_boards_and_stats(self):
@@ -167,21 +184,21 @@ class ForumTestCase(unittest.TestCase):
         self.make_topic(board_id, "第一帖")
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("综合讨论", response.text)
+        self.assertIn("额外版块", response.text)
         self.assertIn("第一帖", response.text)
         self.assertIn("<span>主题</span>", response.text)
 
     def test_board_page_lists_topics(self):
         board_id = self.make_board()
         self.make_topic(board_id, "版块里的主题")
-        response = self.client.get("/b/general")
+        response = self.client.get("/b/extra")
         self.assertEqual(response.status_code, 200)
         self.assertIn("版块里的主题", response.text)
         self.assertIn("登录后发帖", response.text)
 
     def test_empty_board_shows_hint(self):
         self.make_board()
-        response = self.client.get("/b/general")
+        response = self.client.get("/b/extra")
         self.assertIn("这个版块还没有主题", response.text)
 
     def test_unknown_board_is_404(self):
@@ -289,7 +306,7 @@ class ForumTestCase(unittest.TestCase):
     # -- posting ---------------------------------------------------------
     def test_create_topic_requires_login(self):
         self.make_board()
-        response = self.client.get("/b/general/new")
+        response = self.client.get("/b/extra/new")
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.header("Location"))
 
@@ -297,9 +314,9 @@ class ForumTestCase(unittest.TestCase):
         self.make_board()
         self.login()
 
-        token = self.csrf("/b/general/new")
+        token = self.csrf("/b/extra/new")
         response = self.client.post(
-            "/b/general/new",
+            "/b/extra/new",
             data={"_csrf": token, "title": "新手上路", "body": "大家好，这是我的第一帖。"},
         )
         self.assertEqual(response.status_code, 302)
@@ -321,9 +338,9 @@ class ForumTestCase(unittest.TestCase):
     def test_topic_validation_keeps_form_values(self):
         self.make_board()
         self.login()
-        token = self.csrf("/b/general/new")
+        token = self.csrf("/b/extra/new")
         response = self.client.post(
-            "/b/general/new", data={"_csrf": token, "title": "ab", "body": ""}
+            "/b/extra/new", data={"_csrf": token, "title": "ab", "body": ""}
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("标题至少需要 3 个字符", response.text)
@@ -382,7 +399,7 @@ class ForumTestCase(unittest.TestCase):
         token = self.csrf(f"/t/{doomed_id}")
         response = self.client.post(f"/admin/topic/{doomed_id}/delete", data={"_csrf": token})
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.header("Location"), "/b/general")
+        self.assertEqual(response.header("Location"), "/b/extra")
         self.assertIsNone(
             self.app.db.query_one("SELECT id FROM topics WHERE id = ?", (doomed_id,))
         )

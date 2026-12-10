@@ -8,7 +8,14 @@ from pyforum.db import Database
 from pyforum.security import hash_password
 from pyforum.utils import now_ts
 
-__all__ = ["SCHEMA", "open_database", "init_db", "seed_demo"]
+__all__ = ["SCHEMA", "DEMO_BOARDS", "open_database", "init_db", "seed_demo"]
+
+# Starter boards that a fresh database is seeded with: (slug, name, description, position).
+DEMO_BOARDS = (
+    ("general", "咒术回战战力讨论", "68虎借过所有", 1),
+    ("tech", "1000元以内配的电脑可以打瓦吗", "随便聊聊", 2),
+    ("site", "理性讨论花生和瓜子哪个更权威", "花生借过瓜子", 3),
+)
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -66,10 +73,11 @@ def open_database(path: str) -> Database:
 
 
 def init_db(db: Database, seed: bool = True) -> Database:
-    """Create the tables and, on a fresh database, the demo accounts.
+    """Create the tables and, on a fresh database, the demo content.
 
-    Boards are not seeded: the community starts empty and signed-in users
-    create the boards they need.
+    A fresh database gets the two demo accounts plus the three starter
+    boards listed in :data:`DEMO_BOARDS`; topics and replies always start
+    empty. Signed-in users can keep opening boards of their own.
     """
     db.executescript(SCHEMA)
     if seed and db.scalar("SELECT COUNT(*) FROM users", default=0) == 0:
@@ -78,10 +86,10 @@ def init_db(db: Database, seed: bool = True) -> Database:
 
 
 def seed_demo(db: Database) -> None:
-    """Insert the two demo accounts.
+    """Insert the two demo accounts and the three starter boards.
 
-    The forum itself starts empty: no boards, topics or replies are created,
-    because boards are meant to be opened by the community.
+    Topics and replies are not seeded: a fresh forum opens with three empty
+    boards, and the community fills them (and can add more) after login.
     """
     now = now_ts()
     day = 86400
@@ -95,3 +103,8 @@ def seed_demo(db: Database) -> None:
             "INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, 0, ?)",
             ("demo", hash_password("demo1234"), now - 20 * day),
         )
+        for slug, name, description, position in DEMO_BOARDS:
+            db.insert(
+                "INSERT INTO boards (slug, name, description, position) VALUES (?, ?, ?, ?)",
+                (slug, name, description, position),
+            )
