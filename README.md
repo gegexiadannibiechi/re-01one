@@ -60,6 +60,7 @@ forum/              演示论坛
   db.py             建表、演示账号、初始版块与示例帖子
   templates/        base.html 及各页面模板
   static/style.css  样式表
+  static/images/    首页顶部横幅图片
 tests/              单元测试与论坛端到端测试
 ```
 
