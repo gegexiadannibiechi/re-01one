@@ -76,8 +76,6 @@ class ForumTestCase(unittest.TestCase):
                 ("site", "理性讨论花生和瓜子哪个更权威", "花生借过瓜子", 3),
             ],
         )
-        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM topics"), 0)
-        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM replies"), 0)
 
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
@@ -85,6 +83,38 @@ class ForumTestCase(unittest.TestCase):
         self.assertIn("1000元以内配的电脑可以打瓦吗", response.text)
         self.assertIn("理性讨论花生和瓜子哪个更权威", response.text)
         self.assertNotIn("还没有任何版块", response.text)
+
+    def test_seed_creates_topics_that_match_their_boards(self):
+        rows = self.app.db.query(
+            "SELECT b.slug AS board_slug, t.title AS title"
+            " FROM topics t JOIN boards b ON b.id = t.board_id ORDER BY t.id"
+        )
+        self.assertEqual(
+            [row.title for row in rows],
+            [
+                "五条悟和两面宿傩，到底谁更强？",
+                "1000 元预算，二手主机怎么配才能稳 60 帧？",
+                "核显能打瓦吗？5600G 够不够用？",
+                "花生和瓜子，到底谁才是零食界的权威？",
+                "有没有人觉得瓜子壳太麻烦了？",
+            ],
+        )
+        self.assertEqual(
+            [row.board_slug for row in rows],
+            ["general", "tech", "tech", "site", "site"],
+        )
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM replies"), 6)
+
+        pairs = self.app.db.query(
+            "SELECT t.title AS title, r.body AS body FROM replies r"
+            " JOIN topics t ON t.id = r.topic_id ORDER BY r.id"
+        )
+        self.assertEqual(len(pairs), 6)
+        self.assertTrue(all(row.body for row in pairs))
+
+        self.assertIn("五条悟和两面宿傩", self.client.get("/b/general").text)
+        self.assertIn("核显能打瓦吗", self.client.get("/b/tech").text)
+        self.assertIn("花生和瓜子", self.client.get("/b/site").text)
 
     def test_seed_creates_demo_accounts_and_boards(self):
         usernames = [
