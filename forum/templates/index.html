@@ -2,10 +2,10 @@
 {% block content %}
 <section class="poster" aria-label="同好交流会">
   <div class="poster-tags">
-    <span class="tag tag-loud">零依赖 Python 论坛</span>
-    <span class="tag tag-loud">纯标准库手写 · 不用装第三方包</span>
-    <span class="tag tag-loud">三个版块现成可聊</span>
-    <span class="tag tag-ink">登录就能发帖</span>
+    <span class="tag tag-red">零依赖</span>
+    <span class="tag tag-yellow">纯标准库</span>
+    <span class="tag tag-blue">3 个版块</span>
+    <span class="tag tag-ink">能发帖</span>
   </div>
 
   <div class="poster-title">
@@ -13,39 +13,27 @@
     <span class="poster-title-note">进来就<br>能发帖</span>
   </div>
 
-  <p class="poster-shout">有版块、有帖子、有回复，肯定有同好来聊</p>
-  <p class="poster-shout-sub">注册登录即可开新帖 · 版块自己开 · 盖楼不限字数</p>
-
   <div class="poster-body">
-    <div class="poster-board">
-      <p class="poster-board-title">本站数据 · 天天在涨</p>
-      <ul class="poster-figures">
-        <li><span>主题</span><strong>{{ stats["topics"] }}</strong>个</li>
-        <li><span>回复</span><strong>{{ stats["replies"] }}</strong>条</li>
-        <li><span>成员</span><strong>{{ stats["users"] }}</strong>位</li>
-      </ul>
-      <p class="poster-board-note">越早进来楼越高，晚一步只能爬楼。</p>
-    </div>
+    <ul class="poster-figures">
+      <li class="fig-red"><span>主题</span><strong>{{ stats["topics"] }}</strong></li>
+      <li class="fig-yellow"><span>回复</span><strong>{{ stats["replies"] }}</strong></li>
+      <li class="fig-blue"><span>成员</span><strong>{{ stats["users"] }}</strong></li>
+    </ul>
 
-    <figure class="poster-star">
-      <img class="poster-star-main" src="{{ static_url }}/images/hero-portrait.png" alt="站内精选：黑白红调人像海报" width="823" height="616">
-      <span class="poster-star-vertical">同好交流会 · 从小聊到大</span>
-      <img class="poster-star-side" src="{{ static_url }}/images/hero-bird.png" alt="站内精选：紫电环绕的 67 图案" width="401" height="397">
+    <figure class="poster-shots">
+      <img class="shot-portrait" src="{{ static_url }}/images/hero-portrait.png" alt="站内精选：黑白红调人像海报" width="823" height="616">
+      <img class="shot-sticker" src="{{ static_url }}/images/hero-bird.png" alt="站内精选：紫电环绕的 67 图案" width="401" height="397">
     </figure>
 
-    <div class="poster-gate">
-      <p class="poster-gate-title">进站只过四大关</p>
-      <ol class="poster-gate-list">
-        <li><b>第一关</b>注册一个账号</li>
-        <li><b>第二关</b>登录，挑个顺眼的版块</li>
-        <li><b>第三关</b>发帖、回复、再开个新版块</li>
-        <li><b>第四关</b>常来逛逛，顺手回两句</li>
-      </ol>
-      <p class="poster-gate-note">四关过完，你就是本站老哥。</p>
-    </div>
+    <ol class="poster-gate">
+      <li><b>1</b>注册</li>
+      <li><b>2</b>登录</li>
+      <li><b>3</b>发帖</li>
+      <li><b>4</b>常来</li>
+    </ol>
   </div>
 
-  <p class="poster-foot">本站无广告、无弹窗、无第三方脚本，放心刷</p>
+  <div class="poster-strip" aria-hidden="true"></div>
 </section>
 
 <div class="layout">
