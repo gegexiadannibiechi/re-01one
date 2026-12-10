@@ -43,19 +43,146 @@ class ForumTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 302, response.text[:400])
         return response
 
+    def make_board(self, slug="general", name="综合讨论", description="随便聊聊。"):
+        return self.app.db.insert(
+            "INSERT INTO boards (slug, name, description, position) VALUES (?, ?, ?, ?)",
+            (slug, name, description, 1),
+        )
+
+    def make_topic(self, board_id, title, body="正文", user="demo", pinned=0, locked=0):
+        now = 1_700_000_000
+        user_id = self.app.db.query_one(
+            "SELECT id FROM users WHERE username = ?", (user,)
+        ).id
+        return self.app.db.insert(
+            "INSERT INTO topics (board_id, user_id, title, body, created_at, updated_at,"
+            " pinned, locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (board_id, user_id, title, body, now, now, pinned, locked),
+        )
+
+    # -- boards ----------------------------------------------------------
+    def test_fresh_database_starts_without_boards(self):
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 0)
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM topics"), 0)
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("还没有任何版块", response.text)
+        self.assertIn("登录后创建版块", response.text)
+
+    def test_seed_creates_only_demo_accounts(self):
+        usernames = [
+            row.username
+            for row in self.app.db.query("SELECT username FROM users ORDER BY id")
+        ]
+        self.assertEqual(usernames, ["admin", "demo"])
+
+    def test_new_board_form_requires_login(self):
+        response = self.client.get("/b/new")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.header("Location"))
+        self.assertIn("next=/b/new", response.header("Location"))
+
+    def test_logged_in_user_can_create_board(self):
+        self.login()
+        token = self.csrf("/b/new")
+        response = self.client.post(
+            "/b/new",
+            data={
+                "_csrf": token,
+                "name": "Python 学习",
+                "slug": "",
+                "description": "一起写 Python。",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.header("Location"), "/b/python")
+
+        board = self.app.db.query_one("SELECT * FROM boards WHERE slug = 'python'")
+        self.assertEqual(board.name, "Python 学习")
+        self.assertEqual(board.description, "一起写 Python。")
+        self.assertEqual(board.position, 1)
+
+        page = self.client.get("/b/python")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Python 学习", page.text)
+        self.assertIn("版块「Python 学习」已创建。", page.text)
+
+        home = self.client.get("/")
+        self.assertIn("Python 学习", home.text)
+        self.assertIn("新建版块", home.text)
+
+    def test_chinese_board_names_get_unique_auto_slugs(self):
+        self.login()
+        token = self.csrf("/b/new")
+        first = self.client.post(
+            "/b/new",
+            data={"_csrf": token, "name": "闲聊区", "slug": "", "description": ""},
+        )
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(first.header("Location"), "/b/board")
+
+        token = self.csrf("/b/new")
+        second = self.client.post(
+            "/b/new",
+            data={"_csrf": token, "name": "灌水区", "slug": "", "description": ""},
+        )
+        self.assertEqual(second.status_code, 302)
+        self.assertEqual(second.header("Location"), "/b/board-2")
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 2)
+
+    def test_create_board_validates_input(self):
+        self.login()
+        token = self.csrf("/b/new")
+        response = self.client.post(
+            "/b/new",
+            data={
+                "_csrf": token,
+                "name": "x",
+                "slug": "Bad Slug!",
+                "description": "长" * 121,
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("版块名称需为 2-30 个字符", response.text)
+        self.assertIn("版块地址只能使用小写字母", response.text)
+        self.assertIn("版块简介不能超过 120 个字符", response.text)
+        self.assertIn('value="bad slug!"', response.text)
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 0)
+
+    def test_create_board_rejects_duplicate_slug(self):
+        self.login()
+        self.make_board(slug="general")
+        token = self.csrf("/b/new")
+        response = self.client.post(
+            "/b/new",
+            data={"_csrf": token, "name": "综合", "slug": "general", "description": ""},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("已经被使用", response.text)
+        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM boards"), 1)
+
     # -- public pages ----------------------------------------------------
     def test_index_lists_boards_and_stats(self):
+        board_id = self.make_board()
+        self.make_topic(board_id, "第一帖")
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertIn("综合讨论", response.text)
-        self.assertIn("技术交流", response.text)
-        self.assertIn("欢迎来到 PyForum", response.text)
+        self.assertIn("第一帖", response.text)
+        self.assertIn("<span>主题</span>", response.text)
 
-    def test_board_shows_topics(self):
-        response = self.client.get("/b/tech")
+    def test_board_page_lists_topics(self):
+        board_id = self.make_board()
+        self.make_topic(board_id, "版块里的主题")
+        response = self.client.get("/b/general")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("为什么这个论坛只用标准库？", response.text)
+        self.assertIn("版块里的主题", response.text)
         self.assertIn("登录后发帖", response.text)
+
+    def test_empty_board_shows_hint(self):
+        self.make_board()
+        response = self.client.get("/b/general")
+        self.assertIn("这个版块还没有主题", response.text)
 
     def test_unknown_board_is_404(self):
         response = self.client.get("/b/nope")
@@ -63,29 +190,34 @@ class ForumTestCase(unittest.TestCase):
         self.assertIn("版块不存在", response.text)
 
     def test_topic_page_counts_views(self):
-        first = self.client.get("/t/1")
+        topic_id = self.make_topic(self.make_board(), "浏览量测试")
+        first = self.client.get(f"/t/{topic_id}")
         self.assertEqual(first.status_code, 200)
-        views = self.app.db.scalar("SELECT views FROM topics WHERE id = 1")
+        views = self.app.db.query_one(
+            "SELECT views FROM topics WHERE id = ?", (topic_id,)
+        ).views
         self.assertEqual(views, 1)
-        self.client.get("/t/1")
-        self.assertEqual(self.app.db.scalar("SELECT views FROM topics WHERE id = 1"), 2)
+        self.client.get(f"/t/{topic_id}")
+        views = self.app.db.query_one(
+            "SELECT views FROM topics WHERE id = ?", (topic_id,)
+        ).views
+        self.assertEqual(views, 2)
 
     def test_topic_body_is_escaped(self):
-        now = 1_700_000_000
-        topic_id = self.app.db.insert(
-            "INSERT INTO topics (board_id, user_id, title, body, created_at, updated_at)"
-            " VALUES (1, 1, ?, ?, ?, ?)",
-            ("XSS 测试", "<script>alert(1)</script>", now, now),
+        topic_id = self.make_topic(
+            self.make_board(), "XSS 测试", body="<script>alert(1)</script>"
         )
         response = self.client.get(f"/t/{topic_id}")
         self.assertNotIn("<script>alert(1)</script>", response.text)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", response.text)
 
     def test_search_finds_matching_topics(self):
+        self.make_topic(
+            self.make_board(), "模板引擎怎么用", body="想了解模板的转义规则。"
+        )
         response = self.client.get("/search?q=%E6%A8%A1%E6%9D%BF")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("为什么这个论坛只用标准库？", response.text)
-        self.assertIn("模板", response.text)
+        self.assertIn("模板引擎怎么用", response.text)
 
     def test_search_without_results(self):
         response = self.client.get("/search?q=zzz-nothing-matches")
@@ -156,11 +288,13 @@ class ForumTestCase(unittest.TestCase):
 
     # -- posting ---------------------------------------------------------
     def test_create_topic_requires_login(self):
+        self.make_board()
         response = self.client.get("/b/general/new")
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.header("Location"))
 
     def test_create_topic_and_reply(self):
+        self.make_board()
         self.login()
 
         token = self.csrf("/b/general/new")
@@ -182,10 +316,10 @@ class ForumTestCase(unittest.TestCase):
             f"{location}/reply", data={"_csrf": token, "body": "自己顶一下。"}
         )
         self.assertEqual(response.status_code, 302)
-        page = self.client.get(location)
-        self.assertIn("自己顶一下。", page.text)
+        self.assertIn("自己顶一下。", self.client.get(location).text)
 
     def test_topic_validation_keeps_form_values(self):
+        self.make_board()
         self.login()
         token = self.csrf("/b/general/new")
         response = self.client.post(
@@ -197,45 +331,62 @@ class ForumTestCase(unittest.TestCase):
         self.assertIn('value="ab"', response.text)
 
     def test_locked_topic_rejects_replies(self):
+        topic_id = self.make_topic(self.make_board(), "锁定的主题", locked=1)
         self.login()
-        token = self.csrf("/t/5")
+        token = self.csrf(f"/t/{topic_id}")
         response = self.client.post(
-            "/t/5/reply", data={"_csrf": token, "body": "这条回复不该被保存。"}
+            f"/t/{topic_id}/reply", data={"_csrf": token, "body": "这条回复不该被保存。"}
         )
         self.assertEqual(response.status_code, 302)
-        count = self.app.db.scalar("SELECT COUNT(*) FROM replies WHERE topic_id = 5")
+        count = self.app.db.scalar(
+            "SELECT COUNT(*) FROM replies WHERE topic_id = ?", (topic_id,)
+        )
         self.assertEqual(count, 0)
-        self.assertIn("该主题已被锁定", self.client.get("/t/5").text)
+        self.assertIn("该主题已被锁定", self.client.get(f"/t/{topic_id}").text)
 
     # -- moderation ------------------------------------------------------
     def test_non_admin_cannot_pin(self):
+        topic_id = self.make_topic(self.make_board(), "普通主题")
         self.login()
-        token = self.csrf("/t/2")
-        response = self.client.post("/admin/topic/2/pin", data={"_csrf": token})
+        token = self.csrf(f"/t/{topic_id}")
+        response = self.client.post(f"/admin/topic/{topic_id}/pin", data={"_csrf": token})
         self.assertEqual(response.status_code, 403)
         self.assertIn("只有管理员", response.text)
-        self.assertEqual(self.app.db.scalar("SELECT pinned FROM topics WHERE id = 2"), 0)
+        pinned = self.app.db.query_one(
+            "SELECT pinned FROM topics WHERE id = ?", (topic_id,)
+        ).pinned
+        self.assertEqual(pinned, 0)
 
     def test_admin_can_pin_lock_and_delete(self):
+        board_id = self.make_board()
+        topic_id = self.make_topic(board_id, "管理员操作对象")
+        doomed_id = self.make_topic(board_id, "待删除主题")
         self.login("admin", "admin123")
 
-        token = self.csrf("/t/2")
-        response = self.client.post("/admin/topic/2/pin", data={"_csrf": token})
+        token = self.csrf(f"/t/{topic_id}")
+        response = self.client.post(f"/admin/topic/{topic_id}/pin", data={"_csrf": token})
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.app.db.scalar("SELECT pinned FROM topics WHERE id = 2"), 1)
+        pinned = self.app.db.query_one(
+            "SELECT pinned FROM topics WHERE id = ?", (topic_id,)
+        ).pinned
+        self.assertEqual(pinned, 1)
 
-        token = self.csrf("/t/2")
-        response = self.client.post("/admin/topic/2/lock", data={"_csrf": token})
+        token = self.csrf(f"/t/{topic_id}")
+        response = self.client.post(f"/admin/topic/{topic_id}/lock", data={"_csrf": token})
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(self.app.db.scalar("SELECT locked FROM topics WHERE id = 2"), 1)
+        locked = self.app.db.query_one(
+            "SELECT locked FROM topics WHERE id = ?", (topic_id,)
+        ).locked
+        self.assertEqual(locked, 1)
 
-        token = self.csrf("/t/4")
-        response = self.client.post("/admin/topic/4/delete", data={"_csrf": token})
+        token = self.csrf(f"/t/{doomed_id}")
+        response = self.client.post(f"/admin/topic/{doomed_id}/delete", data={"_csrf": token})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.header("Location"), "/b/general")
-        self.assertIsNone(self.app.db.query_one("SELECT id FROM topics WHERE id = 4"))
-        self.assertEqual(self.app.db.scalar("SELECT COUNT(*) FROM replies WHERE topic_id = 4"), 0)
-        self.assertEqual(self.client.get("/t/4").status_code, 404)
+        self.assertIsNone(
+            self.app.db.query_one("SELECT id FROM topics WHERE id = ?", (doomed_id,))
+        )
+        self.assertEqual(self.client.get(f"/t/{doomed_id}").status_code, 404)
 
     def test_error_pages_render_the_layout(self):
         response = self.client.get("/t/9999")

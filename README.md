@@ -17,7 +17,7 @@ python run.py
 | `admin` | `admin123` | 管理员，可置顶 / 锁定 / 删除主题 |
 | `demo` | `demo1234` | 普通成员 |
 
-首次启动会在项目根目录创建 `forum.db` 并写入演示内容（3 个版块、5 个主题和若干回复）。常用参数：
+首次启动会在项目根目录创建 `forum.db`，写入上面两个演示账号。版块初始为空——登录后在首页点「新建版块」，填个名字就能开出第一个版块，地址留空会自动生成。常用参数：
 
 | 参数 | 说明 |
 | --- | --- |
@@ -30,6 +30,7 @@ python run.py
 
 ## 功能
 
+- 版块由登录用户自行创建（名称必填，地址可选，留空自动生成唯一 slug），初始没有任何版块
 - 版块、主题列表与主题详情页，列表分页（每页 10 条）
 - 注册 / 登录 / 退出；密码 PBKDF2 加盐哈希，会话保存在签名 cookie 中
 - 发表主题、回复主题；锁定的主题拒绝新回复
@@ -55,7 +56,7 @@ pyforum/            框架
   server.py         多线程 wsgiref 开发服务器
 forum/              演示论坛
   app.py            视图与路由
-  db.py             建表、演示数据
+  db.py             建表、演示账号（版块不预置）
   templates/        base.html 及各页面模板
   static/style.css  样式表
 tests/              单元测试与论坛端到端测试
@@ -107,7 +108,7 @@ app = create_app(database="forum.db", debug=True)
 python -m unittest discover -s tests -t .
 ```
 
-测试套件包含框架单元测试和 `tests/test_forum.py` 里的论坛端到端测试（注册、登录、发帖、回复、管理员操作、CSRF、404 等），全部通过 `pyforum.testing.Client` 直接调用 WSGI 应用，无需启动服务器。
+测试套件包含框架单元测试和 `tests/test_forum.py` 里的论坛端到端测试（创建版块、注册、登录、发帖、回复、管理员操作、CSRF、404 等），全部通过 `pyforum.testing.Client` 直接调用 WSGI 应用，无需启动服务器。
 
 ## 说明与限制
 

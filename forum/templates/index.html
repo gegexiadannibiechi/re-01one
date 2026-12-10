@@ -14,7 +14,12 @@
 
 <div class="layout">
   <section class="main-column">
-    <h2 class="section-title">版块</h2>
+    <div class="section-head">
+      <h2 class="section-title">版块</h2>
+      {% if current_user %}
+      <a class="button small" href="{{ url_for('new_board') }}">新建版块</a>
+      {% endif %}
+    </div>
     <div class="board-grid">
       {% for board in boards %}
       <a class="board-card" href="{{ url_for('board', board_slug=board.slug) }}">
@@ -23,9 +28,42 @@
         <p class="meta">{{ board.topic_count }} 个主题 · {{ board.reply_count }} 条回复</p>
       </a>
       {% empty %}
-      <p class="empty">还没有版块。</p>
+      <div class="empty-state">
+        <p class="empty">还没有任何版块，第一块空地等着你命名。</p>
+        {% if current_user %}
+        <a class="button" href="{{ url_for('new_board') }}">创建第一个版块</a>
+        {% else %}
+        <a class="button ghost" href="{{ url_for('login_form') }}?next=/b/new">登录后创建版块</a>
+        {% endif %}
+      </div>
       {% endfor %}
     </div>
+
+    {% if current_user and show_board_form %}
+    <form class="panel form new-board" id="new-board" method="post" action="{{ url_for('create_board') }}">
+      <h2>新建版块</h2>
+      <p class="meta">版块用来归类主题，创建后所有人都可以在这里发帖。</p>
+      {% if errors %}
+      <ul class="errors">
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+
+      <label for="name">版块名称</label>
+      <input id="name" type="text" name="name" value="{{ name }}" maxlength="30" required>
+
+      <label for="slug">版块地址（可选）</label>
+      <input id="slug" type="text" name="slug" value="{{ slug }}" maxlength="30" placeholder="留空自动生成，例如 python">
+      <p class="meta">访问地址为 /b/版块地址，只能使用小写字母、数字、连字符和下划线。</p>
+
+      <label for="description">简介（可选）</label>
+      <textarea id="description" name="description" rows="3" maxlength="120">{{ description }}</textarea>
+
+      <div class="form-actions">
+        <button class="button" type="submit">创建版块</button>
+      </div>
+    </form>
+    {% endif %}
   </section>
 
   <aside class="side-column">

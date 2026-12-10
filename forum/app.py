@@ -22,6 +22,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB = os.path.join(os.path.dirname(BASE_DIR), "forum.db")
 PER_PAGE = 10
 USERNAME_RE = re.compile(r"^[\w\u4e00-\u9fff]{3,20}$")
+BOARD_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,29}$")
 
 TOPIC_SELECT = """
     SELECT t.*, u.username, b.slug AS board_slug, b.name AS board_name
@@ -115,6 +116,20 @@ def register_routes(app: App, db) -> None:
             raise HTTPError(404, "主题不存在，可能已经被删除。")
         return topic
 
+    def board_slug_from(name):
+        """Turn a board name into a URL friendly slug (may come back empty)."""
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        return slug[:26].strip("-")
+
+    def unique_board_slug(base):
+        base = base or "board"
+        candidate = base
+        suffix = 2
+        while db.query_one("SELECT id FROM boards WHERE slug = ?", (candidate,)):
+            candidate = f"{base}-{suffix}"
+            suffix += 1
+        return candidate
+
     # -- hooks -----------------------------------------------------------
     @app.before_request
     def load_current_user(request):
@@ -137,33 +152,95 @@ def register_routes(app: App, db) -> None:
         }
 
     # -- reading ---------------------------------------------------------
+    def index_context(**extra):
+        """Values shared by the home page and the inline "new board" form."""
+        context = {
+            "boards": db.query(
+                """
+                SELECT b.*,
+                       (SELECT COUNT(*) FROM topics t WHERE t.board_id = b.id) AS topic_count,
+                       (SELECT COUNT(*) FROM replies r
+                          JOIN topics t ON t.id = r.topic_id
+                         WHERE t.board_id = b.id) AS reply_count
+                FROM boards b
+                ORDER BY b.position, b.id
+                """
+            ),
+            "latest": db.query(TOPIC_SELECT + " ORDER BY t.updated_at DESC LIMIT 8"),
+            "stats": {
+                "topics": db.scalar("SELECT COUNT(*) FROM topics", default=0),
+                "replies": db.scalar("SELECT COUNT(*) FROM replies", default=0),
+                "users": db.scalar("SELECT COUNT(*) FROM users", default=0),
+            },
+            "name": "",
+            "slug": "",
+            "description": "",
+            "errors": [],
+            "show_board_form": False,
+            "page_title": "首页",
+        }
+        context.update(extra)
+        return context
+
     @app.get("/")
     def index(request):
-        boards = db.query(
-            """
-            SELECT b.*,
-                   (SELECT COUNT(*) FROM topics t WHERE t.board_id = b.id) AS topic_count,
-                   (SELECT COUNT(*) FROM replies r
-                      JOIN topics t ON t.id = r.topic_id
-                     WHERE t.board_id = b.id) AS reply_count
-            FROM boards b
-            ORDER BY b.position, b.id
-            """
-        )
-        latest = db.query(TOPIC_SELECT + " ORDER BY t.updated_at DESC LIMIT 8")
-        stats = {
-            "topics": db.scalar("SELECT COUNT(*) FROM topics", default=0),
-            "replies": db.scalar("SELECT COUNT(*) FROM replies", default=0),
-            "users": db.scalar("SELECT COUNT(*) FROM users", default=0),
-        }
+        return app.render(request, "index.html", **index_context())
+
+    # -- boards ----------------------------------------------------------
+    # ``/b/new`` is registered before ``/b/<slug:board_slug>``: the router
+    # walks routes in order, so otherwise "new" would be read as a slug.
+    @app.get("/b/new")
+    @login_required
+    def new_board(request):
+        # The form lives on the home page, so render it in place.
         return app.render(
-            request,
-            "index.html",
-            boards=boards,
-            latest=latest,
-            stats=stats,
-            page_title="首页",
+            request, "index.html", **index_context(page_title="创建版块", show_board_form=True)
         )
+
+    @app.post("/b/new")
+    @login_required
+    def create_board(request):
+        name = (request.form.get("name") or "").strip()
+        slug = (request.form.get("slug") or "").strip().lower()
+        description = (request.form.get("description") or "").strip()
+        errors = []
+        if not 2 <= len(name) <= 30:
+            errors.append("版块名称需为 2-30 个字符。")
+        if slug and not BOARD_SLUG_RE.match(slug):
+            errors.append("版块地址只能使用小写字母、数字、连字符和下划线，长度 2-30。")
+        if len(description) > 120:
+            errors.append("版块简介不能超过 120 个字符。")
+        if not errors:
+            if slug:
+                if db.query_one("SELECT id FROM boards WHERE slug = ?", (slug,)):
+                    errors.append("这个版块地址已经被使用了，换一个吧。")
+            else:
+                slug = unique_board_slug(board_slug_from(name))
+        if errors:
+            return app.render(
+                request,
+                "index.html",
+                status=400,
+                **index_context(
+                    page_title="创建版块",
+                    show_board_form=True,
+                    name=name,
+                    slug=slug,
+                    description=description,
+                    errors=errors,
+                ),
+            )
+
+        position = db.scalar(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM boards", default=1
+        )
+        with db.transaction():
+            db.insert(
+                "INSERT INTO boards (slug, name, description, position) VALUES (?, ?, ?, ?)",
+                (slug, name, description, position),
+            )
+        flash(request.session, f"版块「{name}」已创建。", "success")
+        return Redirect(app.url_for("board", board_slug=slug))
 
     @app.get("/b/<slug:board_slug>")
     def board(request, board_slug):

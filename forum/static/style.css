@@ -359,6 +359,39 @@ main.wrap {
   font-style: italic;
 }
 
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.section-head .section-title {
+  margin-bottom: 0;
+}
+
+.empty-state {
+  grid-column: 1 / -1;
+  background: var(--panel);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 1.75rem 1.5rem;
+  text-align: center;
+}
+
+.empty-state .empty {
+  margin: 0 0 0.9rem;
+}
+
+.new-board {
+  margin-top: 1.5rem;
+}
+
+.new-board h2 {
+  margin: 0;
+}
+
 /* -- panels, tables, posts --------------------------------------------- */
 .panel {
   background: var(--panel);
